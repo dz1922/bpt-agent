@@ -1,0 +1,21 @@
+# systemd --user unit for the bpt-agent daemon.
+# Install with: bash deploy/install.sh
+[Unit]
+Description=bpt-agent daemon (Blueprint product agent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/bpt-agent
+EnvironmentFile=%h/agentme/.bpt-agent.env
+ExecStart=/usr/bin/node --enable-source-maps dist/bin/daemon.js
+Restart=always
+RestartSec=5s
+StartLimitBurst=5
+StartLimitIntervalSec=300
+StandardOutput=append:%h/bpt-agent/runs/daemon.log
+StandardError=append:%h/bpt-agent/runs/daemon.log
+
+[Install]
+WantedBy=default.target

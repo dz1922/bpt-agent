@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.sample
+runs/
+e2e/node_modules/
+e2e/test-results/
+e2e/artifacts/
+e2e/.auth/
+.DS_Store
+.vscode/
+.idea/

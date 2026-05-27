@@ -1,0 +1,82 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  # Re-runs the same checks CI ran on the PR. Branch protection should already
+  # have enforced them, but never trust the door is locked just because you
+  # closed it once.
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn typecheck
+      - run: yarn test
+      - run: yarn build
+
+  deploy:
+    needs: verify
+    runs-on: [self-hosted, bpt-agent]
+    timeout-minutes: 15
+    steps:
+      - name: Show identity
+        run: |
+          whoami
+          pwd
+          node --version
+          yarn --version
+
+      - uses: actions/checkout@v4
+
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      - name: Build
+        run: yarn build
+
+      - name: Sync into deploy path
+        env:
+          BPT_DEPLOY_DIR: ${{ secrets.BPT_DEPLOY_DIR }}
+        run: |
+          : "${BPT_DEPLOY_DIR:=$HOME/bpt-agent}"
+          mkdir -p "$BPT_DEPLOY_DIR"
+          rsync -a --delete \
+            --exclude='.git' --exclude='node_modules' --exclude='runs' \
+            --exclude='state' --exclude='knowledge' \
+            ./ "$BPT_DEPLOY_DIR/"
+          cd "$BPT_DEPLOY_DIR"
+          yarn install --frozen-lockfile
+          yarn build
+
+      - name: Restart daemon
+        run: systemctl --user restart bpt-agent
+
+      - name: Health check
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:7777/health; then
+              echo
+              echo "daemon healthy"
+              exit 0
+            fi
+            echo "waiting for daemon... ($i/5)"
+            sleep 3
+          done
+          echo "daemon did not become healthy" >&2
+          systemctl --user status bpt-agent || true
+          exit 1
